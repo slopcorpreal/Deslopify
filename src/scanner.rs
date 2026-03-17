@@ -45,8 +45,7 @@ fn collect_from_tree(path: &Path, source: &str, root: Node<'_>, snippets: &mut V
         let kind = node.kind();
         if is_function_kind(kind) {
             let text = node.utf8_text(source.as_bytes()).unwrap_or_default();
-            let is_async =
-                (text.contains("async") && text.contains("function")) || kind == "arrow_function";
+            let is_async = has_async_modifier(node, source);
             if is_async && (text.contains("setTimeout(") || text.contains("sleep(")) {
                 snippets.push(snippet(path, node, source));
             }
@@ -61,11 +60,12 @@ fn collect_from_tree(path: &Path, source: &str, root: Node<'_>, snippets: &mut V
                 .split_once('{')
                 .and_then(|(_, after)| after.rsplit_once('}').map(|(inner, _)| inner.trim()))
                 .unwrap_or("");
-            let body_compact: String = body.chars().filter(|c| !c.is_whitespace()).collect();
-            if body.is_empty()
-                || body_compact.starts_with("console.log(")
-                || body_compact == "console.log();"
-            {
+            let body_trim = body.trim();
+            let body_without_semicolon = body_trim.trim_end_matches(';').trim();
+            let console_log_only = body_without_semicolon.starts_with("console.log(")
+                && body_without_semicolon.ends_with(')')
+                && !body_without_semicolon.contains('\n');
+            if body_trim.is_empty() || console_log_only {
                 snippets.push(snippet(path, node, source));
             }
         }
@@ -87,6 +87,16 @@ fn dedupe(snippets: Vec<TargetSnippet>) -> Vec<TargetSnippet> {
         }
     }
     out
+}
+
+fn has_async_modifier(node: Node<'_>, source: &str) -> bool {
+    let mut cursor = node.walk();
+    node.children(&mut cursor).any(|child| {
+        child.kind() == "async"
+            || child
+                .utf8_text(source.as_bytes())
+                .is_ok_and(|txt| txt == "async")
+    })
 }
 
 fn is_function_kind(kind: &str) -> bool {

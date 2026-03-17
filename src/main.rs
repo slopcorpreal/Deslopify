@@ -29,7 +29,7 @@ struct Cli {
     #[arg(long, default_value = "openai/gpt-4o")]
     architect_model: String,
 
-    #[arg(long, default_value = "cargo check")]
+    #[arg(long, default_value = "npx tsc --noEmit")]
     verify_cmd: String,
 
     #[command(subcommand)]
